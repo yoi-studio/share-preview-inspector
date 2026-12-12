@@ -41,8 +41,9 @@
           <label for="html-input">Page HTML</label>
           <p class="hint" id="html-hint">The full source or just the <code>&lt;head&gt;</code></p>
         </div>
-        <textarea id="html-input" name="html" rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="html-hint html-error" required></textarea>
+        <textarea id="html-input" name="html" rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="html-hint html-error fetch-help" required></textarea>
         <p class="field-error" id="html-error" hidden></p>
+        <div class="fetch-help" id="fetch-help" role="status" hidden></div>
       </div>
 
       <div class="side">
@@ -51,7 +52,7 @@
             <label for="url-input">Page URL <span class="optional">optional</span></label>
           </div>
           <input id="url-input" name="url" type="url" inputmode="url" placeholder="https://example.com/blog/post" autocapitalize="off" autocomplete="url" spellcheck="false" aria-describedby="url-hint url-error">
-          <p class="hint" id="url-hint">Resolves relative paths. Never fetched.</p>
+          <p class="hint" id="url-hint">Only used to resolve relative paths in the HTML. This tool never fetches it.</p>
           <p class="field-error" id="url-error" hidden></p>
         </div>
 
