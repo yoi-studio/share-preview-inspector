@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Defense in depth: only this site's own scripts and styles run, and the
+       page may not fetch, frame or submit anything. Images may come from any
+       http(s) host because "Load image" is an explicit user action. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' http: https:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Share Preview Inspector</title>
+  <meta name="description" content="Paste a page's HTML and see the title, description and image it declares for link previews, and the exact tag behind each one. Runs locally in your browser.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="src/styles.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#html-input">Skip to the HTML field</a>
+  <header class="site-header">
+    <h1>Share Preview Inspector</h1>
+    <p class="lede">What title, description and image does this page declare when someone shares it? Paste the page’s HTML to see the values and the exact tag behind each one.</p>
+    <p class="privacy">Inspection runs in your browser. Nothing you paste is uploaded, and nothing it references is fetched unless you choose <strong>Load image</strong>.</p>
+  </header>
+
+  <main>
+    <form id="inspect-form" class="panel" novalidate>
+      <h2 class="visually-hidden">Input</h2>
+      <div class="field">
+        <label for="html-input">Page HTML</label>
+        <p class="hint" id="html-hint">Paste the full source, or just the <code>&lt;head&gt;</code>. Use View Source or <code>curl</code> to get the HTML crawlers see.</p>
+        <textarea id="html-input" name="html" rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="html-hint html-error" required></textarea>
+        <p class="field-error" id="html-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="url-input">Page URL <span class="optional">(optional)</span></label>
+        <p class="hint" id="url-hint">Only used to resolve relative paths such as <code>/images/share.png</code>. It is not fetched.</p>
+        <input id="url-input" name="url" type="url" inputmode="url" placeholder="https://example.com/blog/post" autocapitalize="off" autocomplete="url" spellcheck="false" aria-describedby="url-hint url-error">
+        <p class="field-error" id="url-error" hidden></p>
+      </div>
+      <div class="actions">
+        <button type="submit" class="primary">Inspect</button>
+        <button type="button" id="example-btn">Load example</button>
+        <button type="button" id="problem-btn">Load example with problems</button>
+        <button type="button" id="clear-btn" class="quiet">Clear</button>
+      </div>
+      <p class="hint shortcut">Tip: press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> (<kbd>⌘</kbd> + <kbd>Enter</kbd> on a Mac) in either field to inspect.</p>
+    </form>
+
+    <section id="results" class="results" aria-labelledby="results-heading" hidden>
+      <h2 id="results-heading" tabindex="-1">Results</h2>
+      <p id="summary" class="summary" role="status"></p>
+      <div class="results-grid">
+        <section class="panel card-panel" aria-labelledby="card-heading">
+          <h3 id="card-heading">Illustrative preview</h3>
+          <p class="hint">A generic link card built from the declared values. Facebook, LinkedIn, Slack, X, iMessage and others each crop, truncate and choose tags differently.</p>
+          <div id="card"></div>
+        </section>
+        <section class="panel" aria-labelledby="sources-heading">
+          <h3 id="sources-heading">Where each value came from</h3>
+          <div id="sources"></div>
+        </section>
+      </div>
+      <section class="panel" aria-labelledby="urls-heading">
+        <h3 id="urls-heading">Canonical URL and og:url</h3>
+        <div id="urls"></div>
+      </section>
+      <section class="panel" aria-labelledby="issues-heading">
+        <h3 id="issues-heading">Issues</h3>
+        <div id="issues"></div>
+      </section>
+      <section class="panel" aria-labelledby="rules-heading">
+        <h3 id="rules-heading">Fallback rules</h3>
+        <div id="rules"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p><a href="https://github.com/yoi-studio/share-preview-inspector">Source and documentation on GitHub</a></p>
+  </footer>
+</body>
+</html>
