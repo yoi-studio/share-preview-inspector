@@ -22,6 +22,7 @@ Inspection is local and makes **zero network requests**.
 - A Content Security Policy only allows the site's own scripts, styles and fonts, and blocks `connect-src` and frames. The fonts are self-hosted; no font or CDN request leaves the site.
 - The image URL is displayed as text. A remote image is fetched only when you press **Load image**. That loads exactly the resolved http(s) URL, sent with `referrerpolicy="no-referrer"`.
 - The page URL field is used only to resolve relative paths. It is never fetched.
+- If you enter only a link, or paste a link into the HTML box, it shows how to copy the page source with `view-source:` instead of fetching it.
 
 ## Fallback rules
 

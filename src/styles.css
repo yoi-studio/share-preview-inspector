@@ -245,6 +245,19 @@ button { font: inherit; color: inherit; }
 .field .hint:not(.label-row .hint) { margin-top: 6px; }
 .field-error { margin: 8px 0 0; color: var(--shu-ink); font-weight: 600; font-size: 14px; }
 
+/* Shown instead of an error when someone brings a link rather than HTML: not a mistake, just a step. */
+.fetch-help {
+  margin-top: 12px; padding: 4px 0 4px 14px; border-left: 2px solid var(--acorn);
+  font-size: 14px; color: var(--ink-2);
+}
+.fetch-help p { margin: 0; }
+.fetch-help strong { font-weight: 600; color: var(--ink); }
+.fetch-help ol { margin: 8px 0 0; padding-left: 20px; }
+.fetch-help li + li { margin-top: 4px; }
+.fetch-help .source-address { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-left: 4px; }
+.fetch-help .source-address code { min-width: 0; }
+.fetch-help .meta { margin-top: 10px; color: var(--ink-3); }
+
 textarea, input[type="url"] {
   width: 100%;
   padding: 12px 14px;

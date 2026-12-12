@@ -86,6 +86,38 @@ check('problem: url mismatch', text('#urls').includes('Mismatch'));
 check('problem: relative image without base', text('.card-image').includes('Relative image URL'));
 check('problem: missing description shown', text('.card-desc') === 'No description found');
 
+// A link instead of HTML: explain how to get the HTML, never fetch it.
+const preLink = resources();
+$('#clear-btn').click();
+$('#url-input').value = 'https://example.com/post';
+$('#inspect-form').requestSubmit();
+await tick();
+check('link only: help shown, not an error', !$('#fetch-help').hidden && $('#html-error').hidden, text('#html-error'));
+check('link only: view-source address shown', text('#fetch-help').includes('view-source:https://example.com/post'), text('#fetch-help'));
+check('link only: results stay hidden', $('#results').hidden);
+
+$('#clear-btn').click();
+check('clear hides the help', $('#fetch-help').hidden);
+$('#html-input').value = '  example.org/a?b=1 ';
+$('#inspect-form').requestSubmit();
+await tick();
+check('link in HTML box: moved to the URL field', $('#url-input').value === 'https://example.org/a?b=1', $('#url-input').value);
+check('link in HTML box: box emptied, help shown', $('#html-input').value === '' && !$('#fetch-help').hidden);
+check('link in HTML box: nothing fetched', !resources().some((u) => !preLink.includes(u)), JSON.stringify(resources().filter((u) => !preLink.includes(u))));
+
+$('#clear-btn').click();
+$('#html-input').value = '<title>https://example.com</title>';
+$('#inspect-form').requestSubmit();
+await tick();
+check('HTML containing a URL is still inspected', !$('#results').hidden && $('#fetch-help').hidden);
+
+$('#clear-btn').click();
+$('#url-input').value = 'https://keep.example/';
+$('#html-input').value = 'https://other.example/';
+$('#inspect-form').requestSubmit();
+await tick();
+check('link in HTML box: existing page URL kept', $('#url-input').value === 'https://keep.example/' && text('#fetch-help').includes('view-source:https://other.example/'), text('#fetch-help'));
+
 // Load image is the only thing that makes an external request.
 $('#example-btn').click();
 await tick();

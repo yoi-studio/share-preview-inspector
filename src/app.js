@@ -324,17 +324,77 @@ function setError(inputId, errorId, message) {
   else input.removeAttribute('aria-invalid');
 }
 
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = isMac ? '⌘' : 'Ctrl';
+
+/**
+ * A link where HTML was expected: one token, no markup, http(s) or a bare domain.
+ * Returns the absolute URL, or null.
+ */
+function asLink(text) {
+  const value = text.trim();
+  if (!value || /[\s<>"]/.test(value)) return null;
+  const candidate = /^https?:\/\//i.test(value) ? value
+    : /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]\S*)?$/i.test(value) ? `https://${value}` : null;
+  return candidate ? parsePageUrl(candidate).url || null : null;
+}
+
+function hideFetchHelp() {
+  $('fetch-help').hidden = true;
+  $('fetch-help').replaceChildren();
+}
+
+/** Someone brought a link: explain how to get its HTML instead of calling it an error. */
+function showFetchHelp(url) {
+  const address = `view-source:${url}`;
+  const copy = h('button', { type: 'button', class: 'text-btn' }, 'Copy');
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      copy.textContent = 'Copied';
+    } catch {
+      // No clipboard access: select the address so a manual copy is one keystroke.
+      getSelection().selectAllChildren(code);
+      copy.textContent = `Press ${MOD} C`;
+    }
+  });
+  const code = h('code', { class: 'url' }, address);
+  $('fetch-help').replaceChildren(
+    h('p', {}, h('strong', {}, 'This tool reads HTML; it doesn’t fetch pages.'), ' To get this page’s HTML:'),
+    h('ol', {},
+      h('li', {}, 'Open this address in a new tab:', h('span', { class: 'source-address' }, code, copy)),
+      h('li', {}, 'Select all (', h('kbd', {}, MOD), ' ', h('kbd', {}, 'A'), ') and copy it.'),
+      h('li', {}, 'Paste it above and press Inspect.')),
+    h('p', { class: 'meta' }, 'You see the HTML your browser received. Platforms can be served different HTML, and tags added by JavaScript won’t appear in it.'));
+  $('fetch-help').hidden = false;
+}
+
+/** If the HTML box holds a link, move it to the URL field and show how to get the HTML. */
+function redirectLink() {
+  const url = asLink($('html-input').value);
+  if (!url) return false;
+  if (!$('url-input').value.trim()) $('url-input').value = url;
+  $('html-input').value = '';
+  setError('html-input', 'html-error', '');
+  showFetchHelp(url);
+  $('html-input').focus();
+  return true;
+}
+
 function run() {
-  const html = $('html-input').value;
-  const pageUrl = $('url-input').value;
   setError('html-input', 'html-error', '');
   setError('url-input', 'url-error', '');
+  hideFetchHelp();
+  if (redirectLink()) return;
+  const html = $('html-input').value;
+  const pageUrl = $('url-input').value;
+  const page = parsePageUrl(pageUrl);
   if (!html.trim()) {
-    setError('html-input', 'html-error', 'Paste some HTML to inspect.');
+    if (page.url) showFetchHelp(page.url);
+    else setError('html-input', 'html-error', 'Paste some HTML to inspect.');
     $('html-input').focus();
     return;
   }
-  const page = parsePageUrl(pageUrl);
   if (page.error) {
     setError('url-input', 'url-error', page.error);
     $('url-input').focus();
@@ -362,8 +422,10 @@ $('inspect-form').addEventListener('keydown', (e) => {
     run();
   }
 });
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-$('shortcut').append(h('kbd', {}, isMac ? '⌘' : 'Ctrl'), ' ', h('kbd', {}, 'Enter'));
+$('html-input').addEventListener('input', (e) => {
+  if (e.inputType === 'insertFromPaste') redirectLink();
+});
+$('shortcut').append(h('kbd', {}, MOD), ' ', h('kbd', {}, 'Enter'));
 
 $('example-btn').addEventListener('click', () => load(EXAMPLE));
 $('problem-btn').addEventListener('click', () => load(PROBLEM_EXAMPLE));
@@ -372,6 +434,7 @@ $('clear-btn').addEventListener('click', () => {
   $('url-input').value = '';
   setError('html-input', 'html-error', '');
   setError('url-input', 'url-error', '');
+  hideFetchHelp();
   $('results').hidden = true;
   $('html-input').focus();
 });
