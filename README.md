@@ -73,8 +73,10 @@ The page loads ES modules, so open it through a local server, not `file://`. Any
 
 ```sh
 npm test               # Node (≥ 20): parser, fallbacks, conflicts, URL resolution, a no-innerHTML/no-fetch guard
-npm run test:browser   # headless Chrome on macOS; set CHROME=/path/to/chrome elsewhere
+npm run test:browser   # headless Chrome/Chromium (auto-detected on macOS and Linux; or set CHROME=/path/to/chrome)
 ```
+
+Both run in GitHub Actions on every pull request and push to `main` (`.github/workflows/ci.yml`).
 
 `test:browser` serves the repository under `/share-preview-inspector/`, the same subpath GitHub Pages uses, and drives `index.html` in an iframe. It pastes HTML that references external stylesheets, scripts, images, `srcset`, iframes, video posters and SVG images. It checks the browser's resource timing log to confirm that inspecting makes no requests, that pasted markup renders as text, and that **Load image** requests exactly the declared image.
 
