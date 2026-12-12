@@ -23,6 +23,11 @@ const resources = () => win.performance.getEntriesByType('resource').map((e) => 
 for (let i = 0; i < 40 && !resources().some((u) => u.endsWith('/src/app.js')); i++) await tick();
 await tick();
 const before = resources();
+await doc.fonts.ready;
+const families = [...doc.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family}/${f.style}`);
+const fontFiles = ['instrument-serif-regular', 'instrument-serif-italic', 'familjen-grotesk-variable', 'jetbrains-mono-regular'];
+check('studio fonts are fetched at page load, from this site', fontFiles.every((n) => before.some((u) => u.startsWith(location.origin) && u.endsWith(`/assets/fonts/${n}.woff2`))), JSON.stringify(before.filter((u) => u.includes('font'))));
+check('studio fonts are in use', ['Instrument Serif', 'Familjen Grotesk', 'JetBrains Mono'].every((f) => families.some((x) => x.startsWith(f) || x.startsWith(`"${f}`))), JSON.stringify(families));
 
 // Hostile input: external resources of every kind, plus markup in values.
 const hostile = `<!doctype html><html><head>
@@ -74,6 +79,7 @@ check('example: still no external requests', !resources().some((u) => !u.startsW
 // Problem example.
 $('#problem-btn').click();
 await tick();
+check('problem: verdict counts fields, not issues', text('#results-heading') === '4 things to fix', text('#results-heading'));
 check('problem: first og:title used', text('.card-title') === 'Ledgerline | Home', text('.card-title'));
 check('problem: conflict listed', text('#issues').includes('og:title is declared 2 times'));
 check('problem: url mismatch', text('#urls').includes('Mismatch'));

@@ -19,7 +19,7 @@ Inspection is local and makes **zero network requests**.
 
 - The pasted HTML is never turned into DOM. `src/inspect.js` scans the text for `<meta>`, `<link>`, `<title>` and `<base>` tags, so scripts, images, frames, stylesheets and `srcset`s in the paste are never loaded or run.
 - Extracted values are inserted with `textContent`. The UI code contains no `innerHTML`, `DOMParser`, `fetch` or `XMLHttpRequest`, and a test enforces this.
-- A Content Security Policy only allows the site's own scripts and styles, and blocks `connect-src` and frames.
+- A Content Security Policy only allows the site's own scripts, styles and fonts, and blocks `connect-src` and frames. The fonts are self-hosted; no font or CDN request leaves the site.
 - The image URL is displayed as text. A remote image is fetched only when you press **Load image**. That loads exactly the resolved http(s) URL, sent with `referrerpolicy="no-referrer"`.
 - The page URL field is used only to resolve relative paths. It is never fetched.
 
@@ -48,11 +48,11 @@ Issue severities: **Error** (no title, invalid URL), **Conflict** (the same tag 
 
 ## Example: diagnosing a wrong share title
 
-A pricing page shows up in Slack as "Ledgerline | Home" even though the browser tab reads "Pricing — Ledgerline". Click **Load example with problems** to reproduce it:
+A pricing page shows up in Slack as "Ledgerline | Home" even though the browser tab reads "Pricing — Ledgerline". Under *Or try an example*, click **Page with problems** to reproduce it:
 
 1. The card title is **Ledgerline | Home**. Under *Where each value came from*, the title comes from `og:title` on **line 9**, and the exact tag is shown: `<meta property="og:title" content="Ledgerline | Home">`.
-2. The Issues list has a **Conflict**: `og:title` is declared twice (lines 9 and 15). The CMS theme adds a site-wide default and the page template adds the real title afterwards. The first one wins.
-3. A **Note** points out that `<title>` (line 5) and `twitter:title` (line 17) both say something different, which explains why X shows another title.
+2. *What to fix* lists a **Conflict** under Title: `og:title` is declared twice (lines 9 and 15). The CMS theme adds a site-wide default and the page template adds the real title afterwards. The first one wins.
+3. Under *Also worth knowing*, two **Notes** point out that `<title>` (line 5) and `twitter:title` (line 17) both say something different, which explains why X shows another title.
 
 Fix: stop the theme emitting its default `og:title` on pages that set their own. Paste the new HTML to confirm the conflict is gone. The same example also shows a relative `og:image` with no base, an empty `og:description`, and a canonical URL that differs from `og:url` by a trailing slash and a `utm_source` query.
 
@@ -91,8 +91,16 @@ index.html            page shell and CSP
 src/inspect.js        tokenizer, fallback rules, URL resolution, issues (no DOM)
 src/app.js            UI rendering (text nodes only) and the Load image action
 src/examples.js       the two one-click examples
-src/styles.css        responsive layout, light/dark
-assets/               favicon and the example share image
+src/styles.css        responsive layout, light/dark, design tokens
+assets/               favicon, paper grain, the example share image, fonts/ (self-hosted typefaces)
+DESIGN.md             design direction, tokens and rules (from the Yoi Studio site)
 tests/                Node tests and the headless browser check
 scripts/browser-test.sh
 ```
+
+## Credits
+
+Typefaces, self-hosted in `assets/fonts/` under the SIL Open Font License 1.1 (license texts alongside):
+[Instrument Serif](https://github.com/Instrument/instrument-serif),
+[Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk) and
+[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono).
