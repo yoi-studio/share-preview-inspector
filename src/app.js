@@ -39,14 +39,24 @@ const SEVERITY = {
   info: 'Note',
 };
 
-const FIELD_NAMES = {
+// Issues group under the value they affect, in the order the page shows them.
+const GROUPS = [
+  ['title', ['title']],
+  ['description', ['description']],
+  ['image', ['image']],
+  ['siteName', ['siteName']],
+  ['urls', ['urls', 'canonical', 'ogUrl']],
+  ['page', ['page', 'base']],
+];
+const GROUP_NAMES = {
   ...FIELD_LABELS,
-  page: 'Page URL',
-  base: '<base>',
-  canonical: 'Canonical',
-  ogUrl: 'og:url',
-  urls: 'URLs',
+  urls: 'Canonical and og:url',
+  page: 'Page URL and <base>',
 };
+const groupOf = (field) => (GROUPS.find(([, fields]) => fields.includes(field)) || ['page'])[0];
+const TO_FIX = new Set(['error', 'conflict', 'warning']);
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -67,70 +77,80 @@ function tagBlock(decl) {
     h('code', {}, decl.tag.length > 600 ? `${decl.tag.slice(0, 600)}…` : decl.tag));
 }
 
-function urlDetails(c) {
+/** The resolved form of a URL value. The declared form is in the tag block beside it. */
+function resolvedUrl(c) {
   const u = c.url;
-  let resolved;
-  if (!u) resolved = missing('—');
-  else if (u.status === 'absolute') resolved = h('span', {}, h('code', { class: 'url' }, u.resolved), ' ', h('span', { class: 'badge ok' }, 'absolute'));
-  else if (u.status === 'resolved') resolved = h('span', {}, h('code', { class: 'url' }, u.resolved), ' ', h('span', { class: 'badge warn' }, 'resolved from relative'));
-  else if (u.status === 'relative-no-base') resolved = h('span', { class: 'badge warn' }, 'Relative, no base: add the page URL to resolve it');
-  else resolved = h('span', { class: 'badge bad' }, 'Not a valid URL');
-  return h('dl', { class: 'url-pair' },
-    h('dt', {}, 'Declared'), h('dd', {}, h('code', { class: 'url' }, c.value)),
-    h('dt', {}, 'Resolved'), h('dd', {}, resolved));
+  let body;
+  if (!u) body = missing('—');
+  else if (u.status === 'absolute') body = h('code', { class: 'url' }, u.resolved);
+  else if (u.status === 'resolved') body = [h('code', { class: 'url' }, u.resolved), ' ', h('span', { class: 'pill warn' }, 'from a relative path')];
+  else if (u.status === 'relative-no-base') body = h('span', { class: 'pill warn' }, 'Relative, no base. Add the page URL to resolve it.');
+  else body = h('span', { class: 'pill bad' }, 'Not a valid URL');
+  return h('p', { class: 'resolved' }, h('span', { class: 'resolved__label' }, 'Resolves to'), ' ', body);
+}
+
+function candidateItem(c) {
+  let status;
+  if (c.used) status = h('span', { class: 'pill ok' }, 'used');
+  else if (c.value === null) status = h('span', { class: 'pill warn' }, `skipped: no ${c.attr}`);
+  else if (!c.value) status = h('span', { class: 'pill warn' }, 'skipped: empty');
+  else status = h('span', { class: 'pill' }, 'not used');
+  return h('li', {},
+    h('p', { class: 'cand-head' }, h('code', {}, keyLabel(c.key)), ` line ${c.line} `, status),
+    c.used ? null : tagBlock(c));
 }
 
 function candidateList(f) {
-  if (f.candidates.length < 2) return null;
+  const others = f.candidates.filter((c) => !c.used);
+  if (!others.length) return null;
+  // Nothing chosen: the skipped tags explain why, so show them.
+  if (!f.chosen) return h('ol', { class: 'candidates candidates--open' }, others.map(candidateItem));
   return h('details', { class: 'candidates' },
-    h('summary', {}, `All ${f.candidates.length} candidate tags`),
-    h('ol', {}, f.candidates.map((c) => {
-      let status;
-      if (c.used) status = h('span', { class: 'badge ok' }, 'used');
-      else if (c.value === null) status = h('span', { class: 'badge warn' }, `skipped: no ${c.attr} attribute`);
-      else if (!c.value) status = h('span', { class: 'badge warn' }, 'skipped: empty');
-      else status = h('span', { class: 'badge' }, 'not used');
-      return h('li', {},
-        h('div', { class: 'cand-head' }, h('code', {}, keyLabel(c.key)), ` line ${c.line} `, status),
-        c.value ? h('p', { class: 'cand-value' }, c.value) : null);
-    })));
+    h('summary', {}, `${plural(others.length, 'other candidate')}`),
+    h('ol', {}, others.map(candidateItem)));
 }
 
-function sourceRow(f) {
+/** A small margin mark beside a value: the worst thing to fix in its group. */
+function fieldMark(result, group) {
+  const list = result.issues.filter((i) => groupOf(i.field) === group && TO_FIX.has(i.severity));
+  if (!list.length) return null;
+  const worst = list[0].severity; // issues arrive sorted by severity
+  const text = list.length === 1 ? SEVERITY[worst] : `${list.length} to fix`;
+  return h('span', { class: `mark ${worst}` }, text);
+}
+
+function sourceRow(result, f) {
   const label = FIELD_LABELS[f.field];
   const c = f.chosen;
-  const row = h('section', { class: 'source-row', 'aria-label': label });
-  add(row, h('h4', {}, label));
+  const head = h('div', { class: 'row__head' }, h('h4', {}, label), fieldMark(result, f.field));
+  const body = h('div', { class: 'row__body' });
   if (!c) {
-    const tried = f.keys.map(keyLabel).join(' → ');
-    add(row,
-      h('p', { class: 'value' }, missing(f.field === 'siteName' ? 'Not declared (optional)' : 'Missing')),
-      h('p', { class: 'meta' }, `Checked in order: ${tried}`),
+    add(body, h('p', { class: 'value' }, missing(f.field === 'siteName' ? 'Not declared (optional)' : 'Not declared')), candidateList(f));
+  } else {
+    const rank = c.rank + 1;
+    add(body,
+      f.field === 'siteName' ? h('p', { class: 'value' }, c.value) : null,
+      h('p', { class: 'meta' },
+        h('code', {}, keyLabel(c.key)), ` · line ${c.line} · `,
+        rank === 1 ? h('span', { class: 'pill ok' }, 'first choice') : h('span', { class: 'pill warn' }, `fallback, ${ordinal(rank)} of ${f.keys.length}`)),
+      tagBlock(c),
+      f.field === 'image' ? resolvedUrl(c) : null,
       candidateList(f));
-    return row;
   }
-  const rank = c.rank + 1;
-  add(row,
-    h('p', { class: 'value' }, f.field === 'image' ? null : c.value),
-    f.field === 'image' ? urlDetails(c) : null,
-    h('p', { class: 'meta' },
-      'From ', h('code', {}, keyLabel(c.key)), `, line ${c.line} · `,
-      rank === 1 ? h('span', { class: 'badge ok' }, `1st choice of ${f.keys.length}`) : h('span', { class: 'badge warn' }, `fallback: ${ordinal(rank)} of ${f.keys.length}`)),
-    tagBlock(c),
-    candidateList(f));
-  return row;
+  return h('section', { class: 'row', 'aria-label': label }, head, body);
 }
 
 function domainRow(result) {
-  const row = h('section', { class: 'source-row', 'aria-label': 'Domain' }, h('h4', {}, 'Domain'));
+  const head = h('div', { class: 'row__head' }, h('h4', {}, 'Domain'));
+  const body = h('div', { class: 'row__body' });
   if (result.domain) {
-    add(row, h('p', { class: 'value' }, result.domain.host),
-      h('p', { class: 'meta' }, `From ${result.domain.source} (checked og:url, then canonical, then the page URL)`));
+    add(body, h('p', { class: 'value' }, result.domain.host),
+      h('p', { class: 'meta' }, `Host of the ${result.domain.source}. Checked og:url, then canonical, then the page URL.`));
   } else {
-    add(row, h('p', { class: 'value' }, missing('Unknown')),
+    add(body, h('p', { class: 'value' }, missing('Unknown')),
       h('p', { class: 'meta' }, 'No absolute og:url or canonical, and no page URL. Platforms show the domain of the shared link.'));
   }
-  return row;
+  return h('section', { class: 'row', 'aria-label': 'Domain' }, head, body);
 }
 
 function imageArea(result) {
@@ -151,10 +171,10 @@ function imageArea(result) {
     add(area, h('div', { class: 'placeholder' }, missing('Image URL is not http(s); not loaded')));
     return area;
   }
-  const button = h('button', { type: 'button', class: 'load-image' }, 'Load image');
+  const button = h('button', { type: 'button', class: 'btn btn--ghost btn--small load-image' }, 'Load image');
   const placeholder = h('div', { class: 'placeholder' },
     h('p', {}, 'Image not loaded'),
-    h('p', { class: 'hint host' }, `Loading contacts ${new URL(url).host}`),
+    h('p', { class: 'host' }, `Contacts ${new URL(url).host}`),
     button, status);
   button.addEventListener('click', () => {
     button.disabled = true;
@@ -171,7 +191,7 @@ function imageArea(result) {
     img.addEventListener('error', () => {
       button.disabled = false;
       button.textContent = 'Try again';
-      status.textContent = 'Couldn’t load the image. The host may be unreachable, block hotlinking, or return something that is not an image.';
+      status.textContent = 'Couldn’t load it. The host may be down, block hotlinking, or not return an image.';
     });
     img.src = url;
   });
@@ -195,36 +215,51 @@ function urlColumn(label, u) {
     add(col, h('p', { class: 'value' }, missing('Not declared')));
     return col;
   }
-  add(col, urlDetails(u.chosen), tagBlock(u.chosen));
+  add(col, tagBlock(u.chosen), resolvedUrl(u.chosen));
   const extra = u.candidates.length - 1;
-  if (extra > 0) add(col, h('p', { class: 'meta' }, `${extra} more declaration${extra > 1 ? 's' : ''} after this one (lines ${u.candidates.slice(1).map((c) => c.line).join(', ')}).`));
+  if (extra > 0) add(col, h('p', { class: 'meta' }, `${extra} more declaration${extra > 1 ? 's' : ''} after this one (line${extra > 1 ? 's' : ''} ${u.candidates.slice(1).map((c) => c.line).join(', ')}).`));
   return col;
 }
 
 function urlsSection(result) {
   const verdicts = {
     match: ['ok', 'Match: both resolve to the same URL.'],
-    mismatch: ['bad', 'Mismatch: these resolve to different URLs.'],
-    unresolved: ['warn', 'Can’t compare: at least one is relative and there is no base. Add the page URL.'],
-    incomplete: ['', 'Only one of the two is declared, so there is nothing to compare.'],
+    mismatch: ['bad', 'Mismatch: they resolve to different URLs.'],
+    unresolved: ['warn', 'Can’t compare: one is relative and there’s no base. Add the page URL.'],
+    incomplete: ['', 'Only one is declared, so there’s nothing to compare.'],
   };
   if (!result.canonical.chosen && !result.ogUrl.chosen) verdicts.incomplete[1] = 'Neither is declared.';
   const [cls, text] = verdicts[result.urlComparison];
   return [
-    h('p', { class: `verdict badge ${cls}` }, text),
+    h('p', { class: `url-verdict pill ${cls}` }, text),
     h('div', { class: 'url-cols' },
       urlColumn('<link rel="canonical">', result.canonical),
       urlColumn('og:url', result.ogUrl)),
   ];
 }
 
+function issueGroups(issues) {
+  return GROUPS
+    .map(([group]) => [group, issues.filter((i) => groupOf(i.field) === group)])
+    .filter(([, list]) => list.length)
+    .map(([group, list]) => h('li', { class: 'issue-group' },
+      h('h4', {}, GROUP_NAMES[group]),
+      h('ul', {}, list.map((i) => h('li', { class: `issue ${i.severity}` },
+        h('span', { class: 'sev' }, SEVERITY[i.severity]),
+        h('span', { class: 'issue-msg' }, i.message))))));
+}
+
 function issuesList(result) {
-  if (!result.issues.length) return h('p', {}, 'No issues found.');
-  return h('ul', { class: 'issues' }, result.issues.map((i) =>
-    h('li', { class: `issue ${i.severity}` },
-      h('span', { class: 'sev' }, SEVERITY[i.severity]),
-      h('span', { class: 'issue-field' }, FIELD_NAMES[i.field] || i.field),
-      h('span', { class: 'issue-msg' }, i.message))));
+  const fix = result.issues.filter((i) => TO_FIX.has(i.severity));
+  const notes = result.issues.filter((i) => !TO_FIX.has(i.severity));
+  return [
+    fix.length
+      ? h('ul', { class: 'issues' }, issueGroups(fix))
+      : h('p', { class: 'all-clear' }, 'No errors, conflicts or warnings.'),
+    notes.length ? h('div', { class: 'notes' },
+      h('p', { class: 'eyebrow' }, fix.length ? 'Also worth knowing' : 'Worth knowing'),
+      h('ul', { class: 'issues issues--notes' }, issueGroups(notes))) : null,
+  ].filter(Boolean);
 }
 
 function rulesList(result) {
@@ -234,7 +269,7 @@ function rulesList(result) {
   else if (base.source === 'page') baseText = `Relative URLs resolve against the page URL: ${base.url}`;
   else baseText = 'No page URL or absolute <base href>, so relative URLs are left unresolved.';
   return [
-    h('p', {}, 'For each field the first non-empty value wins, in this order. Within one tag type the first tag in the document wins.'),
+    h('p', {}, 'For each field the first non-empty value wins, in this order. If a tag appears twice, the first one in the document wins.'),
     h('dl', { class: 'rules' }, Object.entries(FALLBACKS).flatMap(([field, keys]) => [
       h('dt', {}, FIELD_LABELS[field]),
       h('dd', {}, h('ol', {}, keys.map((k) => h('li', {}, h('code', {}, keyLabel(k)))))),
@@ -243,28 +278,36 @@ function rulesList(result) {
   ];
 }
 
+/** The headline counts fields that need a fix, not issues: one field can carry several. */
+function verdict(result) {
+  const n = new Set(result.issues.filter((i) => TO_FIX.has(i.severity)).map((i) => groupOf(i.field))).size;
+  if (!n) return ['Nothing to fix'];
+  return [h('em', {}, String(n)), ` thing${n === 1 ? '' : 's'} to fix`];
+}
+
 function summarize(result) {
   const counts = {};
   for (const i of result.issues) counts[i.severity] = (counts[i.severity] || 0) + 1;
   const parts = ['error', 'conflict', 'warning', 'info']
     .filter((s) => counts[s])
-    .map((s) => `${counts[s]} ${SEVERITY[s].toLowerCase()}${counts[s] > 1 ? 's' : ''}`);
+    .map((s) => plural(counts[s], SEVERITY[s].toLowerCase()));
   const t = result.fields.title.chosen;
-  const lead = t ? `Title from ${keyLabel(t.key)} on line ${t.line}.` : 'No title found.';
-  return `${lead} Found ${result.declarationCount} relevant tag${result.declarationCount === 1 ? '' : 's'}. ${parts.length ? parts.join(', ') + '.' : 'No issues.'}`;
+  const lead = t ? `Title from ${keyLabel(t.key)}, line ${t.line}` : 'No title found';
+  return [lead, plural(result.declarationCount, 'relevant tag'), parts.length ? parts.join(', ') : 'no issues'].join(' · ');
 }
 
 function render(result) {
+  $('results-heading').replaceChildren(...verdict(result));
   $('summary').textContent = summarize(result);
   $('card').replaceChildren(card(result));
   $('sources').replaceChildren(
-    sourceRow(result.fields.title),
-    sourceRow(result.fields.description),
-    sourceRow(result.fields.image),
-    sourceRow(result.fields.siteName),
+    sourceRow(result, result.fields.title),
+    sourceRow(result, result.fields.description),
+    sourceRow(result, result.fields.image),
+    sourceRow(result, result.fields.siteName),
     domainRow(result));
   $('urls').replaceChildren(...urlsSection(result));
-  $('issues').replaceChildren(issuesList(result));
+  $('issues').replaceChildren(...issuesList(result));
   $('rules').replaceChildren(...rulesList(result));
   $('results').hidden = false;
 }
@@ -319,6 +362,9 @@ $('inspect-form').addEventListener('keydown', (e) => {
     run();
   }
 });
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+$('shortcut').append(h('kbd', {}, isMac ? '⌘' : 'Ctrl'), ' ', h('kbd', {}, 'Enter'));
+
 $('example-btn').addEventListener('click', () => load(EXAMPLE));
 $('problem-btn').addEventListener('click', () => load(PROBLEM_EXAMPLE));
 $('clear-btn').addEventListener('click', () => {
