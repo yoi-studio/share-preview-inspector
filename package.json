@@ -1,0 +1,12 @@
+{
+  "name": "share-preview-inspector",
+  "private": true,
+  "type": "module",
+  "description": "Static, local-only inspector for the title, description and image a page declares for link previews.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "sh scripts/browser-test.sh",
+    "serve": "python3 -m http.server 8000"
+  },
+  "license": "MIT"
+}
